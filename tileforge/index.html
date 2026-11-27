@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Tile Forge: Anvilheart · 콤보 스킬 프로토타입</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">TILE FORGE <span>Anvilheart</span><small>콤보 스킬 v1.0 프로토타입</small></div>
+    <div style="display:flex;gap:6px"><button class="hbtn" id="btnHelp">규칙</button><button class="hbtn" id="btnMenu">설정</button></div>
+  </header>
+
+  <section class="card" id="enemy">
+    <div class="top"><div class="name" id="eName"></div><div class="meta" id="eMeta"></div></div>
+    <div class="bar" id="eBar"><i class="ghost" id="eGhost"></i><i class="fill" id="eFill"></i><i class="guard" id="eGuardBar"></i><b id="eTxt"></b></div>
+    <div class="row" id="eRow"></div>
+  </section>
+
+  <section class="card" id="hud"></section>
+
+  <div id="boardWrap">
+    <div id="board"><div id="tiles"></div><div id="pv"></div><svg id="svg"></svg></div>
+    <div id="banner"></div>
+  </div>
+
+  <section class="card" id="player">
+    <div class="bars">
+      <div class="hp"><div class="lbl"><span>HP</span><span id="pHpT"></span></div><div class="bar"><i class="fill" id="pHp"></i></div></div>
+      <div class="sh"><div class="lbl"><span>보호막</span><span id="pShT"></span></div><div class="bar"><i class="fill" id="pSh"></i></div></div>
+    </div>
+    <div class="row" id="pRow"></div>
+  </section>
+
+  <section id="slots"></section>
+
+  <section class="card" id="stats"></section>
+  <section class="card" id="log"><h4>전투 기록</h4><div id="logBody">같은 색 타일을 손가락으로 이어 그리세요.</div></section>
+  <footer class="note">수치는 위키 「무기 50종 콤보 스킬 v1.0」 첫 실험값 · 1칸분 V = 기본 공격 7 × 장비 1레벨 계수<br>경유 블록·기믹 8종·성장은 빠져 있음 · 리소스는 도형으로 대체</footer>
+</div>
+<div id="modal" hidden><div id="sheet"></div></div>
+<script src="engine.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
