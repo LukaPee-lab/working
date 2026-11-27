@@ -12,7 +12,7 @@
     set(k, v) { try { localStorage.setItem('tfproto.' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } },
   };
   const PRESETS = [
-    { name: '판 짜기', desc: '불씨 심기 · 부채꼴 물들이기 · 거울 반격 · 전하 일제 방전', load: ['kiln_blade', 'sapphire_fan', 'canopy_mirror', 'storm_slate'] },
+    { name: '판 짜기', desc: '불씨 폭발 연쇄 · 부채꼴 물들이기 · 거울 반격 · 전하 일제 방전', load: ['kiln_blade', 'sapphire_fan', 'canopy_mirror', 'storm_slate'] },
     { name: 'UR 시그니처', desc: '일식 십자참 · 차원 균열 · 세계수 뿌리 · 천뢰 통과', load: ['solar_greatsword', 'rift_wand', 'worldroot_aegis', 'heavenly_conductor'] },
     { name: '위협 응수', desc: '임박 낙석 · 달빛 인도 · 격자 방진 · 연쇄 번개', load: ['cairn_mace', 'moon_compass', 'amber_lattice', 'thunder_charm'] },
     { name: '색 연계', desc: '초록→빨강 역습 · 빨강→파랑 서명 · 노랑→초록 피뢰 · 노랑→빨강 되울림', load: ['bronze_rapier', 'ice_quill', 'copper_targe', 'resonance_fork'] },
@@ -35,6 +35,17 @@
       o.type = type || 'sine'; o.frequency.value = f;
       g.gain.setValueAtTime(vol || 0.12, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + (d || 0.12));
       o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + (d || 0.12) + 0.02);
+    } catch (e) { /* 무시 */ }
+  }
+  function boomSound(n) {
+    if (!cfg.sound || !AC) return;
+    try {
+      const len = 0.4, buf = AC.createBuffer(1, Math.floor(AC.sampleRate * len), AC.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.6);
+      const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+      src.buffer = buf; f.type = 'lowpass'; f.frequency.value = 700 + Math.min(n, 10) * 60; g.gain.value = Math.min(0.55, 0.18 + n * 0.035);
+      src.connect(f); f.connect(g); g.connect(AC.destination); src.start();
+      tone(62, 0.32, 'sine', 0.22);
     } catch (e) { /* 무시 */ }
   }
   const TIER_F = [0, 523.25, 659.25, 783.99];
@@ -206,6 +217,7 @@
       else if (f.type === 'paint') f.cells.forEach(i => box(i, 'paint', '<i></i>', '--pc:' + COLOR_HEX[f.color]));
       else if (f.type === 'mark') f.cells.forEach(i => box(i, 'mark', '<i>+' + MK[f.mark] + '</i>'));
       else if (f.type === 'strike') f.cells.forEach(i => box(i, 'strike'));
+      else if (f.type === 'explode') { box(f.center, 'blast'); f.cells.forEach(i => box(i, 'shatter')); }
       else if (f.type === 'chain' || f.type === 'beam') {
         const pts = f.cells.map(center).map(c => c.join(',')).join(' ');
         svg.appendChild(svgEl('polyline', { points: pts, fill: 'none', stroke: f.type === 'chain' ? '#fff27a' : '#9cc6f2', 'stroke-width': 3, 'stroke-dasharray': '7 5', 'stroke-linejoin': 'round', opacity: 0.95 }));
@@ -307,6 +319,24 @@
     f.textContent = text; f.style.left = (40 + (dx || 0) + Math.random() * 30) + '%'; f.style.top = '30%';
     host.appendChild(f); setTimeout(() => f.remove(), 1000);
   }
+  function burst(i, c, big) {
+    const layer = $('fxl'), p = center(i), col = COLOR_HEX[c] || '#ffcf6b', n = big ? 14 : 9;
+    const fb = document.createElement('i'); fb.className = 'flashbox';
+    fb.style.left = (p[0] - cell / 2) + 'px'; fb.style.top = (p[1] - cell / 2) + 'px'; fb.style.width = fb.style.height = cell + 'px';
+    layer.appendChild(fb); setTimeout(() => fb.remove(), 400);
+    for (let k = 0; k < n; k++) {
+      const sp = document.createElement('i'), a = Math.random() * Math.PI * 2, dist = cell * (0.55 + Math.random() * (big ? 1.4 : 0.9));
+      sp.className = 'spark'; sp.style.left = p[0] + 'px'; sp.style.top = p[1] + 'px'; sp.style.background = k % 3 === 0 ? '#ffe2a6' : col;
+      sp.style.setProperty('--dx', (Math.cos(a) * dist).toFixed(1) + 'px'); sp.style.setProperty('--dy', (Math.sin(a) * dist).toFixed(1) + 'px');
+      layer.appendChild(sp); setTimeout(() => sp.remove(), 700);
+    }
+  }
+  function ring(i, scale) {
+    const r = document.createElement('i'), p = center(i), sz = cell * scale;
+    r.className = 'ring'; r.style.left = (p[0] - sz / 2) + 'px'; r.style.top = (p[1] - sz / 2) + 'px'; r.style.width = r.style.height = sz + 'px';
+    $('fxl').appendChild(r); setTimeout(() => r.remove(), 560);
+  }
+  function shake(big) { const b = $('board'), c = big ? 'shake2' : 'shake'; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); setTimeout(() => b.classList.remove(c), 450); }
   function banner(html, cls, color, ms) {
     const b = document.createElement('div'); b.className = 'b ' + (cls || ''); b.innerHTML = html; b.style.setProperty('--bc', color);
     $('banner').innerHTML = ''; $('banner').appendChild(b);
@@ -315,7 +345,7 @@
   }
   async function commit(p) {
     busy = true; clearPreview();
-    const idAt = S.cells.map(t => t && t.id), pathIds = p.map(i => idAt[i]);
+    const idAt = S.cells.map(t => t && t.id), colAt = S.cells.map(t => t && t.c), pathIds = p.map(i => idAt[i]);
     const rep = T.resolve(S, p, false);
     if (!rep) { busy = false; renderAll(); renderHud(null); return; }
     renderHud(null); renderSlots(rep.color);
@@ -324,6 +354,15 @@
     for (const id of pathIds) { const el = els[id]; if (el) { el.classList.add('hit'); } await wait(Math.max(14, 60 - p.length * 4)); }
     if (rep.color === G) floatText($('player'), '+' + rep.base, 'heal');
     else if (rep.base) floatText($('enemy'), rep.base, 'dmg', -20);
+    // 1-2) 불씨 폭발: 중심마다 충격파, 연쇄 순서대로
+    const blasts = rep.fx.filter(f => f.type === 'explode');
+    for (const b of blasts) {
+      ring(b.center, 3.4); burst(b.center, R, true);
+      b.cells.forEach(i => { const el = els[idAt[i]]; if (el) el.classList.add('boom'); burst(i, colAt[i]); });
+      boomSound(b.cells.length + 3); buzz(30); shake(b.cells.length >= 4);
+      await wait(170);
+    }
+    if (blasts.length) floatText($('enemy'), '폭발 ' + rep.markDmg, 'skill', -5);
     // 2) 스킬
     if (rep.tier > 0) {
       const t3 = rep.tier === 3;
@@ -332,14 +371,16 @@
       else tone(TIER_F[rep.tier], 0.2, 'triangle', 0.14);
     }
     rep.painted.forEach(pt => { const el = els[pt.id]; if (el) { el.className = 'tile c' + pt.c + ' flash'; } });
-    rep.fx.filter(f => f.type === 'shatter' || f.type === 'strike').forEach(f => f.cells.forEach(i => { const el = els[idAt[i]]; if (el) el.classList.add('hit'); }));
-    const extra = rep.skill + rep.markDmg + rep.empDmg;
+    const shCells = rep.fx.filter(f => f.type === 'shatter' || f.type === 'strike').reduce((a, f) => a.concat(f.cells), []);
+    shCells.forEach((i, k) => setTimeout(() => { const el = els[idAt[i]]; if (el) el.classList.add('boom'); burst(i, colAt[i], shCells.length <= 2); }, k * 28 * (cfg.fast ? 0.5 : 1)));
+    if (shCells.length) { boomSound(shCells.length); buzz(shCells.length >= 5 ? [30, 30, 40] : 20); if (shCells.length >= 4) shake(shCells.length >= 7); }
+    const extra = rep.skill + (blasts.length ? 0 : rep.markDmg) + rep.empDmg;
     if (extra) floatText($('enemy'), extra, 'skill', 15);
     if (rep.color !== G && rep.shieldGain) floatText($('player'), '+' + rep.shieldGain, 'heal small');
     if (rep.color === G && rep.shieldGain > rep.base) floatText($('player'), '+' + (rep.shieldGain - rep.base), 'heal small', 20);
     if (rep.interrupt) banner('충전 저지!<small>다음 턴 취약 ×1.5</small>', '', '#2fb37a', 700);
     renderEnemy(rep.afterPlayer); renderPlayer(rep.afterPlayer);
-    await wait(rep.tier ? 300 : 160);
+    await wait(rep.tier || shCells.length ? 340 + Math.min(shCells.length, 10) * 15 : 160);
     // 3) 제거와 보충
     rep.removedIds.forEach(id => { const el = els[id]; if (el) el.classList.add('pop'); });
     await wait(200);
@@ -418,7 +459,7 @@
       '<p>그 색에 장착한 무기의 <b>콤보 스킬</b>이 칸 수에 따라 발동합니다. 기본 <b>4/6/8칸</b>, 등급 최대 단계 R 1 · SR 2 · SSR·UR 3. 시작 장비는 스킬이 없습니다.</p>' +
       '<p>드래그 중 위쪽 눈금과 보드 위 표시가 <b>손을 뗐을 때 일어날 일</b>을 그대로 보여 줍니다: 금색 점선 = 파쇄, 빗금 = 물들이기, 노랑 점선 = 연쇄, 배지 = 새 표식.</p>' +
       '<p><b>각인</b>: 일부 무기는 모양 조건을 맞추면 단계 +1 (서리 지팡이 끝 칸 중앙, 태양 대검 X 교차, 균열 지팡이 마주 보는 가장자리). 뇌전 부적·폭풍 인덕터는 우회 경로(시작·끝 맨해튼 2 이하, 5칸 이상)면 연쇄·축전 +1.</p>' +
-      '<p><b>표식</b> (3턴, 타일을 따라 떨어짐): 불씨는 빨강 경로에 넣으면 칸마다 1칸분, 결정은 파랑 경로에서 2칸으로 셈, 새싹은 초록 경로에서 다음 턴 HP 4% 회복, 전하는 노랑 경로가 하나라도 포함하면 보드 전체가 방전.</p>' +
+      '<p><b>표식</b> (3턴, 타일을 따라 떨어짐): 불씨는 빨강 경로에 넣으면 1칸분 피해와 함께 <b>주변 8칸 폭발</b>(범위 안의 다른 불씨는 연쇄), 결정은 파랑 경로에서 2칸으로 셈, 새싹은 초록 경로에서 다음 턴 HP 4% 회복, 전하는 노랑 경로가 하나라도 포함하면 보드 전체가 방전.</p>' +
       '<p><b>충전</b>: 2턴 안에 요구 색을 요구 칸 수 이상 한 번에 이으면 저지 → 적 행동 없음, 다음 턴 취약 ×1.5. 실패하면 충전 강공격.</p>' +
       '<p><b>균열</b>이 열린 턴에는 가장자리 밖으로 손가락을 빼면 맞은편 칸으로 이어집니다. <b>천뢰 전도봉</b>을 장착하면 노랑 경로가 노랑이 아닌 칸 1개를 지나갈 수 있습니다.</p>' +
       '<p>무기 슬롯을 누르면 그 색 무기 12~13종을 고르고 단계별 효과를 볼 수 있습니다. 전투 중에 바꿔도 됩니다.</p></div>' +

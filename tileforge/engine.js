@@ -56,9 +56,10 @@
     { id: 'bronze_rapier', name: '청동 레이피어', color: R, grade: 'SR', skill: '역습 찌르기', concept: '막은 다음 찌르고 빠진다',
       tiers: ['피해 1칸분. 직전 턴이 초록이면 2칸분', '피해 1칸분(직전 초록이면 관통 2칸분) + 빠지기: 내 보호막 +0.3칸분(초록 V)'],
       run(c) { const g = c.snap.prev === G; if (c.tier === 1) c.dmg(g ? 2 : 1, { label: g ? '역습' : '' }); else { if (g) c.dmg(2, { pierce: 1, label: '역습' }); else c.dmg(1); c.shield(0.3, { greenV: 1, label: '빠지기' }); } } },
-    { id: 'kiln_blade', name: '가마 불검', color: R, grade: 'SSR', skill: '담금질', concept: '남은 빨강에 불씨를 심고 다음 빨강으로 터뜨린다', mark: 'ember',
-      tiers: ['피해 0.5칸분 + 불씨 1칸', '피해 1칸분 + 불씨 2칸', '용광로: 피해 2칸분 + 불씨 3칸. 이번 경로가 포함한 불씨는 2배'],
-      run(c) { c.dmg([0, 0.5, 1, 2][c.tier]); c.mark('ember', c.tier); } },
+    { id: 'kiln_blade', name: '가마 불검', color: R, grade: 'SSR', skill: '담금질', concept: '남은 빨강에 불씨를 심고 다음 빨강으로 터뜨린다. 불씨는 주변 8칸을 폭발시키고 다른 불씨로 연쇄한다', mark: 'ember',
+      tiers: ['피해 0.3칸분 + 불씨 1칸', '피해 0.6칸분 + 불씨 2칸', '용광로: 피해 1.5칸분 + 불씨 3칸. 이번 경로가 포함한 불씨는 2배'],
+      note: '불씨 폭발(실험): 빨강 경로에 넣은 불씨는 1칸분 피해와 함께 주변 8칸을 폭발(파쇄, 칸마다 0.2칸분)시킨다. 폭발 범위에 다른 불씨가 있으면 그 불씨도 연쇄로 터진다. 폭발을 넣으면서 직접 피해를 v1.0(0.5/1/2)보다 낮췄다.',
+      run(c) { c.dmg([0, 0.3, 0.6, 1.5][c.tier]); c.mark('ember', c.tier); } },
     { id: 'sunken_sun', name: '여명 태양륜', color: R, grade: 'SSR', skill: '일출', concept: '충전 중인 적 앞에서 차오르고, 저지하는 순간 떠오른다',
       tiers: ['피해 0.5칸분 (충전 중 1칸분)', '피해 1칸분 (충전 중 1.5칸분). 이 경로로 저지하면 일출 3칸분', '피해 1.5칸분 (충전 중 2.5칸분). 저지하면 일출 5칸분'],
       run(c) { const ch = c.snap.charging, t = c.tier; c.dmg((ch ? [0, 1, 1.5, 2.5] : [0, 0.5, 1, 1.5])[t], { label: ch ? '충전 중' : '' }); if (t >= 2) c.afterInterrupt(() => c.dmg(t === 2 ? 3 : 5, { label: '일출' })); } },
@@ -574,11 +575,30 @@
 
     // 4. 경로 안 표식 소비
     const consumed = { ember: 0, sprout: 0, charge: 0, crystal: 0 };
-    for (const i of A.tiles) { const m = S.cells[i].m; if (m && m.born < turn) { consumed[m.t]++; S.cells[i].m = null; } }
+    const emberCells = [];
+    for (const i of A.tiles) { const m = S.cells[i].m; if (m && m.born < turn) { consumed[m.t]++; if (m.t === 'ember') emberCells.push(i); S.cells[i].m = null; } }
     if (consumed.ember && A.color === R && !E.dead) {
-      const per = vOf(WP[S.load[R]]) * (w.id === 'kiln_blade' && ti.tier === 3 ? 2 : 1);
-      const r = hitEnemy(S, per * consumed.ember, {}); rep.markDmg += r.dealt; rep.hits.push({ kind: 'mark', amt: r.total });
-      rep.lines.push('불씨 ' + consumed.ember + '개 터짐' + (per > vOf(WP[S.load[R]]) ? ' (용광로 2배)' : '') + ': ' + hitLine(r, '', null));
+      // 불씨 폭발: 터진 불씨마다 주변 8칸을 파쇄(칸마다 0.2칸분). 범위 안의 다른 불씨는 연쇄로 터진다.
+      // 제외: 경로, 벽, 이미 대상이 된 칸, 불씨가 아닌 표식 칸
+      const rv = vOf(WP[S.load[R]]), x2 = w.id === 'kiln_blade' && ti.tier === 3, per = rv * (x2 ? 2 : 1);
+      const pathSet = new Set(A.path), queue = emberCells.slice();
+      let chained = 0, blastCells = 0;
+      while (queue.length) {
+        const c0 = queue.shift(), cells = [];
+        for (const d of DIR8) {
+          const j = step(c0, d);
+          if (j < 0 || !S.cells[j] || pathSet.has(j) || S.claimed.has(j)) continue;
+          const m = S.cells[j].m;
+          if (m && !(m.t === 'ember' && m.born < turn)) continue;
+          S.claimed.add(j); S.shatter.add(j); cells.push(j);
+          if (m) { S.cells[j].m = null; queue.push(j); chained++; }
+        }
+        blastCells += cells.length;
+        rep.fx.push({ type: 'explode', center: c0, cells });
+      }
+      const tot = per * (consumed.ember + chained) + ceilV(rv, 0.2) * blastCells;
+      const r = hitEnemy(S, tot, {}); rep.markDmg += r.dealt; rep.hits.push({ kind: 'mark', amt: r.total });
+      rep.lines.push('불씨 ' + consumed.ember + '개 폭발' + (chained ? ' + 연쇄 ' + chained : '') + (x2 ? ' (용광로 2배)' : '') + ' · 주변 ' + blastCells + '칸 파쇄: ' + hitLine(r, '', null));
     }
     if (consumed.sprout && A.color === G) { const a = Math.floor(P.maxHp * 0.04) * consumed.sprout; S.st.healNext += a; rep.lines.push('새싹 ' + consumed.sprout + '개: 다음 턴 시작 HP +' + a); }
     if (consumed.crystal) rep.lines.push('결정 ' + consumed.crystal + '개 소모');
